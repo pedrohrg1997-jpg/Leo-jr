@@ -23,6 +23,13 @@ Para atualizar quando sair tabela nova: baixe o "Custo Referencial de Serviços.
 
 ## Rodar
 `node servidor.js` (porta 4140, ou a variável PORT). Sem dependências. Testes: `npm test`.
+Para testar só na própria máquina: `HOST=127.0.0.1 PORT=4190 node servidor.js`.
+
+## Tela (v0.2)
+Celular primeiro (uso na obra): seletor de tabela em 2 botões no topo, exemplos numa faixa que rola de lado, quantidade com + e −, barra fixa embaixo com o total (some com o teclado aberto) e desfazer ao tirar um item ou limpar. No computador o orçamento fica numa coluna fixa à direita. Imprimir/PDF sai como tabela (código, serviço, unidade, quantidade, material, mão de obra, unitário, subtotal) e totais.
+
+Conferência de ponta a ponta no navegador (Pixel 7, iPhone 13 e computador), fora do `npm test` porque precisa do Playwright:
+`node ferramentas/conferir-tela.cjs http://127.0.0.1:4190 /pasta/dos/prints` (use `PW=/caminho/node_modules/playwright` se ele não estiver no projeto).
 
 ## Privacidade
 Nada é enviado ao servidor: o orçamento fica salvo só no navegador (localStorage). A voz usa o reconhecimento do próprio navegador (no Chrome, o áudio vai para o serviço de voz do Google, não para este servidor).
