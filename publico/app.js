@@ -1,0 +1,185 @@
+import { sugerir, totais, insumos, arred } from './motor.js';
+
+const $ = (s) => document.querySelector(s);
+const brl = (v) => (v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const nfmt = (v, d = 2) => (v ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: d });
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CHAVE = 'orcamento-goinfra-v1';
+
+let dados = null, sugestao = null;
+const estado = Object.assign({ tabela: 'sem', bdi: 0, itens: [] }, JSON.parse(localStorage.getItem(CHAVE) || '{}'));
+const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(estado));
+const tab = () => dados.tabelas[estado.tabela];
+const porCodigo = () => new Map(tab().servicos.map((s) => [s.c, s]));
+const avisar = (t) => { const a = $('#aviso'); a.textContent = t; a.hidden = false; clearTimeout(avisar.t); avisar.t = setTimeout(() => (a.hidden = true), 2600); };
+
+// Itens guardam só código + quantidade; preço e composição sempre vêm da tabela escolhida.
+function itensAtuais() {
+  const m = porCodigo();
+  return estado.itens.map((it) => ({ ...it, s: m.get(it.c) })).filter((it) => it.s);
+}
+
+function servicoHtml(s) {
+  return `<div class="servico"><span class="tag dado">Planilha GOINFRA</span> <span class="cod">${esc(s.c)}</span> ${esc(s.d)}<br>` +
+    `<span class="dica">${esc(s.g)} · unidade ${esc(s.u)} ·</span> <span class="preco">${brl(s.t)}/${esc(s.u)}</span></div>`;
+}
+
+function mostrarSugestao() {
+  const p2 = $('#passo2'); p2.hidden = false;
+  const q = sugestao.quantidade;
+  $('#qtd').value = q ? q.valor : '';
+  $('#qtd-lido').textContent = q ? `lido do texto: "${q.lido}"${q.unidade ? '' : ' (sem unidade)'}` : 'Não achei a quantidade no texto: digite aqui.';
+  $('#pacotes').innerHTML = sugestao.pacotes.map((p, pi) => `
+    <div class="pacote"><h3>${esc(p.nome)} <span class="tag sug">Sugestão</span></h3>
+    ${p.etapas.map((e, ei) => `
+      <div class="etapa">
+        <input type="checkbox" checked data-p="${pi}" data-e="${ei}" aria-label="Usar ${esc(e.nome)}">
+        <div><div class="nome">${esc(e.nome)} ${e.fator !== 1 ? `<span class="fator">quantidade × ${e.fator}</span>` : ''}</div>
+          <div class="escolhido">${servicoHtml(e.escolhido)}</div>
+          ${e.opcoes.length > 1 ? `<select data-p="${pi}" data-e="${ei}" aria-label="Trocar opção">${e.opcoes.map((o) =>
+            `<option value="${esc(o.c)}" ${o.c === e.escolhido.c ? 'selected' : ''}>${esc(o.c)} · ${esc(o.d.slice(0, 70))} · ${brl(o.t)}/${esc(o.u)}</option>`).join('')}</select>` : ''}
+        </div>
+      </div>`).join('')}
+    </div>`).join('') || '<p class="dica">Nenhum pacote pronto para esse serviço. Escolha na lista abaixo.</p>';
+  $('#lista-busca').innerHTML = sugestao.busca.map((s) => `<li><div>${servicoHtml(s)}</div><button type="button" data-add="${esc(s.c)}">+ Adicionar</button></li>`).join('')
+    || '<li class="dica">Nada encontrado. Tente outras palavras (ex.: alvenaria, reboco, piso, pintura).</li>';
+  $('#outros').open = !sugestao.pacotes.length;
+  $('#adicionar').hidden = !sugestao.pacotes.length;
+  p2.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function adicionar(c, q) {
+  if (!(q > 0)) { avisar('Digite a quantidade primeiro.'); $('#qtd').focus(); return false; }
+  const ex = estado.itens.find((i) => i.c === c);
+  if (ex) ex.q = arred(ex.q + q); else estado.itens.push({ c, q: arred(q) });
+  return true;
+}
+
+function desenharOrcamento() {
+  const its = itensAtuais();
+  $('#vazio').hidden = its.length > 0;
+  $('#itens').innerHTML = its.map((it, i) => `
+    <div class="item">
+      <div class="item-topo"><div class="item-desc">${servicoHtml(it.s)}</div><button type="button" data-rm="${i}" aria-label="Tirar">✕</button></div>
+      <div class="item-linha">
+        <label>Quantidade (${esc(it.s.u)}) <input type="number" min="0" step="0.01" inputmode="decimal" value="${it.q}" data-q="${i}"></label>
+        <span>Material ${brl(it.s.mat * it.q)}</span><span>Mão de obra ${brl(it.s.mo * it.q)}</span>
+        <strong>Subtotal ${brl(it.s.t * it.q)}</strong>
+      </div>
+      <details><summary>Ver composição oficial (${(it.s.ins || []).length} insumos)</summary>
+        <table><tr><th>Insumo</th><th class="n">Consumo/${esc(it.s.u)}</th><th class="n">Total p/ ${nfmt(it.q)} ${esc(it.s.u)}</th><th class="n">Valor</th></tr>
+        ${(it.s.ins || []).map((x) => `<tr><td>${x.k === 'MO' ? 'MO · ' : 'MAT · '}${esc(x.c)} ${esc(x.d)}</td><td class="n">${nfmt(x.q, 4)} ${esc(x.u)}</td><td class="n">${nfmt(x.q * it.q, 2)} ${esc(x.u)}</td><td class="n">${brl(x.t * it.q)}</td></tr>`).join('')}
+        </table></details>
+    </div>`).join('');
+  const t = totais(its, estado.bdi);
+  $('#totais').innerHTML = `<dt>Material</dt><dd>${brl(t.mat)}</dd><dt>Mão de obra</dt><dd>${brl(t.mo)}</dd>` +
+    `<dt>Custo direto</dt><dd>${brl(t.direto)}</dd><dt>BDI (${nfmt(estado.bdi)}%)</dt><dd>${brl(t.bdi)}</dd>` +
+    `<dt class="total">Total</dt><dd class="total">${brl(t.total)}</dd>`;
+  $('#bdi').value = estado.bdi;
+  if (!$('#lista-materiais').hidden) desenharMateriais();
+}
+
+function desenharMateriais() {
+  const lst = insumos(itensAtuais());
+  $('#lista-materiais').innerHTML = lst.length ? `<h3>Materiais e horas <span class="tag dado">Composição GOINFRA</span></h3>
+    <table><tr><th>Insumo</th><th class="n">Quantidade</th><th class="n">Valor</th></tr>
+    ${lst.map((x) => `<tr><td>${x.k === 'MO' ? 'MO · ' : 'MAT · '}${esc(x.c)} ${esc(x.d)}</td><td class="n">${nfmt(x.qt, 2)} ${esc(x.u)}</td><td class="n">${brl(x.vt)}</td></tr>`).join('')}</table>` : '';
+}
+
+function textoOrcamento() {
+  const its = itensAtuais(), t = totais(its, estado.bdi);
+  const l = [`ORÇAMENTO - ${tab().titulo}`, ''];
+  for (const it of its) l.push(`${it.s.c} ${it.s.d}`, `   ${nfmt(it.q)} ${it.s.u} x ${brl(it.s.t)} = ${brl(it.s.t * it.q)}`);
+  l.push('', `Material: ${brl(t.mat)}`, `Mão de obra: ${brl(t.mo)}`, `Custo direto: ${brl(t.direto)}`, `BDI ${nfmt(estado.bdi)}%: ${brl(t.bdi)}`, `TOTAL: ${brl(t.total)}`,
+    '', `Fonte: GOINFRA, ${tab().titulo}, data base ${tab().dataBase}.`);
+  return l.join('\n');
+}
+
+function csv() {
+  const its = itensAtuais(), q = (v) => `"${String(v).replace(/"/g, '""')}"`, n = (v) => String(arred(v)).replace('.', ',');
+  const l = [['Código', 'Serviço', 'Unidade', 'Quantidade', 'Preço material', 'Preço mão de obra', 'Preço unitário', 'Subtotal'].map(q).join(';')];
+  for (const it of its) l.push([it.s.c, it.s.d, it.s.u, n(it.q), n(it.s.mat), n(it.s.mo), n(it.s.t), n(it.s.t * it.q)].map(q).join(';'));
+  const t = totais(its, estado.bdi);
+  l.push('', [q('BDI %'), n(estado.bdi)].join(';'), [q('Total'), n(t.total)].join(';'), q(`Fonte: GOINFRA ${tab().titulo}`));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + l.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'orcamento-goinfra.csv'; a.click(); URL.revokeObjectURL(a.href);
+}
+
+function buscarAgora() {
+  const t = $('#texto').value.trim();
+  if (!t) { avisar('Descreva o serviço primeiro.'); return; }
+  sugestao = sugerir(tab().servicos, t);
+  mostrarSugestao();
+}
+
+// Microfone: reconhecimento de voz do próprio navegador (Chrome/Android). O áudio não passa pelo nosso servidor.
+function prepararMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, b = $('#mic'), aviso = $('#mic-aviso');
+  if (!SR) { b.addEventListener('click', () => { aviso.hidden = false; aviso.textContent = 'Este navegador não reconhece voz aqui. Use o microfone do teclado do celular para ditar.'; $('#texto').focus(); }); return; }
+  let rec = null;
+  b.addEventListener('click', () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = 'pt-BR'; rec.interimResults = false; rec.maxAlternatives = 1;
+    b.classList.add('gravando'); aviso.hidden = false; aviso.textContent = 'Ouvindo… fale o serviço e a medida.';
+    rec.onresult = (e) => { const f = e.results[0][0].transcript; const ta = $('#texto'); ta.value = (ta.value ? ta.value + ' ' : '') + f; };
+    rec.onerror = (e) => { aviso.textContent = e.error === 'not-allowed' ? 'Libere o microfone para este site.' : 'Não entendi. Tente de novo ou digite.'; };
+    rec.onend = () => { b.classList.remove('gravando'); rec = null; if ($('#texto').value.trim()) { aviso.hidden = true; buscarAgora(); } };
+    rec.start();
+  });
+}
+
+function ligar() {
+  $('#tabela').value = estado.tabela;
+  $('#tabela').addEventListener('change', (e) => { estado.tabela = e.target.value; salvar(); mostrarFonte(); desenharOrcamento(); if (sugestao) buscarAgora(); avisar('Preços trocados para: ' + tab().titulo.split(' - ').slice(-2).join(' - ')); });
+  $('#buscar').addEventListener('click', buscarAgora);
+  $('#texto').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); buscarAgora(); } });
+  document.querySelectorAll('.ex').forEach((b) => b.addEventListener('click', () => { $('#texto').value = b.textContent; buscarAgora(); }));
+  $('#pacotes').addEventListener('change', (e) => {
+    const sel = e.target.closest('select'); if (!sel) return;
+    const et = sugestao.pacotes[sel.dataset.p].etapas[sel.dataset.e];
+    et.escolhido = et.opcoes.find((o) => o.c === sel.value);
+    sel.parentElement.querySelector('.escolhido').innerHTML = servicoHtml(et.escolhido);
+  });
+  $('#adicionar').addEventListener('click', () => {
+    const q = Number($('#qtd').value); let n = 0;
+    document.querySelectorAll('#pacotes input[type=checkbox]:checked').forEach((c) => {
+      const et = sugestao.pacotes[c.dataset.p].etapas[c.dataset.e];
+      if (adicionar(et.escolhido.c, q * et.fator)) n++;
+    });
+    if (n) { salvar(); desenharOrcamento(); avisar(`${n} serviço(s) no orçamento.`); $('#passo3').scrollIntoView({ behavior: 'smooth' }); }
+  });
+  $('#lista-busca').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-add]'); if (!b) return;
+    if (adicionar(b.dataset.add, Number($('#qtd').value))) { salvar(); desenharOrcamento(); avisar('Adicionado ao orçamento.'); }
+  });
+  $('#itens').addEventListener('input', (e) => {
+    const i = e.target.dataset.q; if (i === undefined) return;
+    const its = itensAtuais(); const alvo = estado.itens.find((x) => x.c === its[i].c);
+    alvo.q = Math.max(0, Number(e.target.value) || 0); salvar();
+    clearTimeout(ligar.t); ligar.t = setTimeout(desenharOrcamento, 400);
+  });
+  $('#itens').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rm]'); if (!b) return;
+    const its = itensAtuais(); estado.itens = estado.itens.filter((x) => x.c !== its[b.dataset.rm].c); salvar(); desenharOrcamento();
+  });
+  $('#bdi').addEventListener('input', (e) => { estado.bdi = Math.min(100, Math.max(0, Number(e.target.value) || 0)); salvar(); clearTimeout(ligar.b); ligar.b = setTimeout(desenharOrcamento, 400); });
+  $('#materiais').addEventListener('click', () => { const l = $('#lista-materiais'); l.hidden = !l.hidden; if (!l.hidden) { desenharMateriais(); l.scrollIntoView({ behavior: 'smooth' }); } });
+  $('#copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText(textoOrcamento()); avisar('Orçamento copiado.'); } catch { avisar('Não deu para copiar neste navegador.'); } });
+  $('#csv').addEventListener('click', csv);
+  $('#imprimir').addEventListener('click', () => window.print());
+  $('#limpar').addEventListener('click', () => { if (estado.itens.length && confirm('Apagar o orçamento deste aparelho?')) { estado.itens = []; salvar(); desenharOrcamento(); } });
+  prepararMic();
+}
+
+function mostrarFonte() {
+  $('#fonte').textContent = `Fonte: ${dados.fonte}. ${tab().titulo}, data base ${tab().dataBase}. ${tab().servicos.length} serviços.`;
+}
+
+(async () => {
+  try {
+    dados = await (await fetch('dados/goinfra.json')).json();
+  } catch { $('#vazio').textContent = 'Não consegui carregar a tabela. Recarregue a página.'; return; }
+  if (!dados.tabelas[estado.tabela]) estado.tabela = 'sem';
+  ligar(); mostrarFonte(); desenharOrcamento();
+})();

@@ -1,0 +1,9 @@
+{
+  "name": "leo-jr",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Orçamento de obra com a tabela oficial da GOINFRA (Goiás)",
+  "scripts": { "start": "node servidor.js", "test": "node --test testes/*.test.js" },
+  "engines": { "node": ">=20" }
+}
