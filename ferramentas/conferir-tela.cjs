@@ -6,6 +6,54 @@ const assert = require('node:assert/strict');
 const [url, pasta] = process.argv.slice(2);
 const brl = (s) => Number(s.replace(/[^\d,]/g, '').replace(',', '.'));
 
+// Plano de reforma do banheiro: itens, subitens, aprovar/negar, troca de serviço, medidas e orçamento agrupado.
+async function planoBanheiro(p, nome, foto) {
+  await p.click('.ex >> nth=0'); await p.waitForSelector('#plano:not([hidden])');
+  assert.ok(await p.isHidden('#modo-pacote'));
+  assert.deepEqual((await p.locator('.item-plano > h3').allTextContents()).map((s) => s.replace(/Sugestão|\d/g, '').trim()),
+    ['Piso', 'Parede (revestimento)', 'Vaso sanitário', 'Lavatório', 'Complementares']);
+  assert.equal(await p.locator('#plano .sub').count(), 27);
+  assert.match(await p.textContent('#med-res'), /Piso 6 m² · Paredes 26,92 m²/);
+  assert.match(await p.textContent('#adicionar'), /Adicionar 15 subitens aprovados/);
+  const sub = (nome) => p.locator('#plano .sub', { has: p.locator('.sub-nome', { hasText: new RegExp(`^${nome}$`) }) });
+  // Opção começa negada; aprovar entra na conta; negar um necessário tira
+  assert.equal(await sub('Impermeabilizar o piso \\(subindo 30 cm na parede\\)').locator('[data-nao]').getAttribute('aria-pressed'), 'true');
+  await sub('Impermeabilizar o piso \\(subindo 30 cm na parede\\)').locator('[data-sim]').click();
+  await sub('Retirar os metais antigos').locator('[data-nao]').click();
+  assert.match(await p.textContent('#adicionar'), /Adicionar 15 subitens/);
+  // Vaso convencional: aparecem anel, fixação, válvula e tubo
+  await sub('Vaso sanitário novo').locator('select').selectOption('080502');
+  assert.equal(await p.locator('#plano .sub').count(), 31);
+  await sub('Vaso sanitário novo').locator('select').selectOption('080504');
+  assert.equal(await p.locator('#plano .sub').count(), 27);
+  // Altura do revestimento muda a área da parede e mantém as decisões
+  await p.fill('[data-med="altura"]', '2.2'); await p.locator('[data-med="altura"]').blur();
+  assert.match(await p.textContent('#med-res'), /Paredes 22,52 m²/);
+  assert.equal(await sub('Revestimento cerâmico novo').locator('[data-sq]').inputValue(), '22.52');
+  assert.equal(await sub('Impermeabilizar o piso \\(subindo 30 cm na parede\\)').locator('[data-sim]').getAttribute('aria-pressed'), 'true');
+  // Tab passa de uma medida para a outra (o foco não fica preso) e o toque logo depois de digitar não se perde
+  await p.fill('[data-med="comprimento"]', '4'); await p.press('[data-med="comprimento"]', 'Tab');
+  assert.equal(await p.evaluate(() => document.activeElement?.dataset.med), 'largura');
+  await p.fill('[data-med="vaos"]', '1.68'); await sub('Pintura do teto').locator('[data-sim]').click();
+  assert.equal(await sub('Pintura do teto').locator('[data-sim]').getAttribute('aria-pressed'), 'true');
+  await sub('Pintura do teto').locator('[data-nao]').click();
+  // Composição (subitens oficiais) abre
+  await sub('Piso cerâmico novo').locator('summary').click();
+  assert.ok(await sub('Piso cerâmico novo').locator('table tr').count() > 3);
+  await foto('0-plano');
+  await p.click('#adicionar'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('#itens .item').count(), 15);
+  assert.deepEqual((await p.locator('#itens h3.grupo').allTextContents()).map((s) => s.replace(/R\$.*|\d/g, '').trim()),
+    ['Piso', 'Parede (revestimento)', 'Vaso sanitário', 'Lavatório', 'Complementares'].filter((g) => g !== 'Complementares'));
+  assert.equal(await p.locator('#itens .item-num').first().textContent(), '1.1');
+  const csv = await (await Promise.all([p.waitForEvent('download'), p.click('#csv')]))[0].path().then((f) => require('fs').readFileSync(f, 'utf8'));
+  assert.match(csv, /"1";"1";"Piso";"020112"/);
+  await p.click('#copiar'); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /2\. PAREDE \(REVESTIMENTO\)\n2\.1 020115/);
+  await foto('0-orcamento-banheiro');
+  await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForSelector('#fonte:not(:empty)');
+  console.log(`  ${nome}: plano do banheiro ok`);
+}
+
 async function rodar(b, nome, opt) {
   const c = await b.newContext({ ...opt, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
   const p = await c.newPage(); const erros = [];
@@ -16,7 +64,8 @@ async function rodar(b, nome, opt) {
   assert.ok(await p.isHidden('#barra'), 'barra escondida sem itens');
   await foto('1-inicio');
   // Exemplo -> pacote de parede (3 etapas, etiquetas)
-  await p.click('.ex >> nth=0'); await p.waitForSelector('#passo2:not([hidden])');
+  await planoBanheiro(p, nome, foto);
+  await p.click('.ex >> nth=1'); await p.waitForSelector('#modo-pacote:not([hidden])');
   assert.equal(await p.inputValue('#qtd'), '5');
   assert.equal(await p.locator('#pacotes .etapa').count(), 3);
   assert.ok(await p.locator('#pacotes .tag.sug').count() >= 1 && await p.locator('#pacotes .tag.dado').count() >= 3);
@@ -37,7 +86,7 @@ async function rodar(b, nome, opt) {
   await p.click('#outros summary'); await p.locator('#lista-busca [data-add]').nth(3).click();
   assert.equal(await p.locator('#itens .item').count(), 4);
   // Stepper e digitação (os botões usam o código do item)
-  const c0 = await p.locator('#itens .item').first().getAttribute('data-c'), Q = `[data-q="${c0}"]`;
+  const c0 = await p.locator('#itens .item').first().getAttribute('data-k'), Q = `[data-q="${c0}"]`;
   const q0 = Number(await p.inputValue(Q));
   await p.click(`[data-mais="${c0}"]`); assert.equal(Number(await p.inputValue(Q)), q0 + 1);
   await p.click(`[data-menos="${c0}"]`); assert.equal(Number(await p.inputValue(Q)), q0);
@@ -46,7 +95,7 @@ async function rodar(b, nome, opt) {
   assert.ok(await p.evaluate((c) => document.activeElement?.dataset.q === c, c0), 'campo continua em foco ao digitar');
   assert.match(await p.locator('#itens .item').first().locator('details th').nth(2).textContent(), /p\/ 8 /, 'composição acompanha a quantidade');
   // Impressão em dia sem sair do campo
-  assert.match(await p.locator('#tabela-impressao tr').nth(1).locator('td').nth(3).textContent(), /^8$/);
+  assert.match(await p.locator('#tabela-impressao tr').nth(2).locator('td').nth(4).textContent(), /^8$/);
   // Primeiro toque no + logo depois de digitar não se perde; composição aberta continua aberta
   await p.click(`[data-mais="${c0}"]`); assert.equal(Number(await p.inputValue(Q)), 9);
   assert.ok(await p.locator('#itens .item').first().locator('details').evaluate((d) => d.open), 'composição continua aberta');
@@ -72,7 +121,7 @@ async function rodar(b, nome, opt) {
   assert.equal(dl.suggestedFilename(), 'orcamento-goinfra.csv');
   await p.emulateMedia({ media: 'print' });
   assert.ok(await p.isVisible('#tabela-impressao') && await p.isHidden('#passo1'));
-  assert.equal(await p.locator('#tabela-impressao tr').count(), 5);
+  assert.equal(await p.locator('#tabela-impressao tr').count(), 6); // cabeçalho + linha do item + 4 subitens
   if (pasta) await p.pdf?.({ path: `${pasta}/${nome}-orcamento.pdf`, format: 'A4' }).catch(() => {});
   await p.emulateMedia({ media: 'screen' });
   // Troca de tabela mantém itens e muda preços

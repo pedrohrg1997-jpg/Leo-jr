@@ -38,11 +38,12 @@
     <section class="cartao" id="passo1">
       <h2><span class="num">1</span> O que vai ser feito?</h2>
       <div class="entrada">
-        <textarea id="texto" rows="2" placeholder="Ex.: construir uma parede de 5 m2" aria-label="Descreva o serviço e a medida"></textarea>
+        <textarea id="texto" rows="2" placeholder="Ex.: banheiro de 1.5 por 4, trocar piso e azulejo, vaso e lavatório" aria-label="Descreva o serviço e a medida"></textarea>
         <button id="mic" class="mic" type="button" aria-label="Falar o serviço" title="Falar o serviço"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg></button>
       </div>
       <p id="mic-aviso" class="dica" hidden></p>
       <div class="exemplos" aria-label="Exemplos">
+        <button type="button" class="ex" data-texto="Banheiro de 1.5 por 4: trocar o revestimento de piso e parede, vaso e lavatório e seus complementares">reforma de banheiro 1,5 × 4</button>
         <button type="button" class="ex">construir uma parede de 5 m2</button>
         <button type="button" class="ex">pintar 30 m2 de parede</button>
         <button type="button" class="ex">piso cerâmico 12 m2</button>
@@ -54,16 +55,20 @@
 
     <section class="cartao" id="passo2" hidden>
       <h2><span class="num">2</span> Serviços sugeridos</h2>
+      <div id="modo-pacote">
       <div class="qtd-linha">
         <label for="qtd">Quantidade <span class="tag sug">Sugestão</span></label>
         <input id="qtd" type="number" min="0" step="0.01" inputmode="decimal">
         <span id="qtd-lido" class="dica"></span>
       </div>
       <div id="pacotes"></div>
+      </div>
+      <div id="plano" hidden></div>
       <details id="outros" class="outros">
         <summary>Outros serviços encontrados na tabela</summary>
         <ul id="lista-busca" class="lista"></ul>
       </details>
+      <p id="plano-resumo" class="plano-resumo" aria-live="polite"></p>
       <button id="adicionar" class="principal" type="button">Adicionar ao orçamento</button>
     </section>
   </div>
