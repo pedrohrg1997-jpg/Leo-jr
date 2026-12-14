@@ -1,6 +1,6 @@
 {
   "name": "leo-jr",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Orçamento de obra com a tabela oficial da GOINFRA (Goiás)",

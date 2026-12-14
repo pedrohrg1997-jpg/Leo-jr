@@ -199,4 +199,51 @@ body.com-barra .aviso { bottom: calc(84px + env(safe-area-inset-bottom)); }
   #lista-materiais { break-before: auto; }
   .rodape { padding: 8px 0 0; max-width: none; }
 }
+/* Plano de reforma: itens (Piso, Parede…) e subitens GOINFRA com aprovar/negar */
+.medidas { border: 1.5px dashed var(--ambar); border-radius: var(--r-md); padding: 4px 12px 10px; background: #fffcf6; margin-bottom: 12px; }
+.medidas h3 { margin: 10px 0 4px; font-size: 1rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.med-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin: 8px 0; }
+.med { display: flex; flex-direction: column; gap: 4px; font-size: .8125rem; font-weight: 600; color: var(--fraco); }
+.med input { width: 100%; }
+.med small { font-weight: 400; }
+.med-res { margin: 4px 0 2px; }
+.aviso-plano { background: var(--ambar-f); color: var(--ambar-t); border-radius: var(--r-sm); padding: 8px 12px; font-size: .875rem; }
+.legenda-origem { font-size: .8125rem; color: var(--fraco); line-height: 2; margin: 8px 0; }
+.tag.pedido { background: #e3ecf8; color: #1d3f6e; }
+.tag.nec { background: var(--dado-f); color: var(--verde); border: 1px solid #b9dcc7; }
+.tag.opc { background: #f1ecf8; color: #4b2e7a; border: 1px solid #d9cbee; }
+.item-plano { margin: 16px 0; }
+.item-plano > h3, h3.grupo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 1.0625rem; margin: 0 0 8px; }
+.num-item { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 6px; background: var(--verde2); color: #fff; font-size: .8125rem; }
+.sub { border: 1px solid var(--borda); border-left: 4px solid var(--verde2); border-radius: var(--r-md); padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+.sub.nao { border-left-color: var(--borda-forte); background: #f7f8f6; }
+.sub.nao .escolhido, .sub.nao .sub-ctrl, .sub.nao select, .sub.nao .motivo { opacity: .55; }
+.sub-topo { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.sub-num, .item-num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; font-weight: 700; color: var(--verde); }
+.item-num { margin-right: 6px; padding-top: 2px; flex: none; }
+.sub-nome { font-size: .9375rem; }
+.sub select { width: 100%; min-width: 0; min-height: var(--toque); font-size: 1rem; padding: 6px 8px; border-radius: var(--r-sm); border: 1.5px solid var(--borda-forte); background: #fff; margin-top: 8px; }
+.motivo { margin: 6px 0; font-size: .8125rem; color: var(--fraco); }
+.sub-ctrl { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sub-qtd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .875rem; font-weight: 600; }
+.sub-qtd input { width: 96px; }
+.sub-valor { font-weight: 800; color: var(--verde); font-variant-numeric: tabular-nums; }
+.decide { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 2px; }
+.decide button { min-height: var(--toque); border-radius: var(--r-sm); border: 1.5px solid var(--borda-forte); background: #fff; font-weight: 700; color: var(--fraco); }
+.decide [data-sim][aria-pressed=true] { background: var(--verde2); border-color: var(--verde2); color: #fff; }
+.decide [data-nao][aria-pressed=true] { background: #fbeaea; border-color: var(--perigo); color: var(--perigo); }
+.sub details { margin-top: 6px; font-size: .8125rem; }
+.sub summary { cursor: pointer; color: var(--verde2); font-weight: 600; min-height: 36px; display: flex; align-items: center; list-style: none; }
+.sub summary::-webkit-details-marker { display: none; }
+.sub summary::before { content: '▸'; margin-right: 6px; transition: transform .15s; }
+.sub details[open] summary::before { transform: rotate(90deg); }
+.plano-resumo { margin: 10px 0 8px; font-size: .875rem; color: var(--fraco); text-align: center; }
+.plano-resumo:empty { display: none; }
+h3.grupo { margin: 14px 0 8px; }
+h3.grupo:first-child { margin-top: 0; }
+.grupo-total { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--verde); }
+.item-topo .servico { flex: 1; }
+@media (min-width: 900px) { .med-grade { grid-template-columns: repeat(4, 1fr); } }
+@media print { .linha-grupo td { font-weight: 700; background: #eee !important; } .item-num, h3.grupo { display: none; } }
+
 @media (max-width: 899px) { body.digitando .barra { display: none !important; } body.digitando .aviso { bottom: 16px; } }
