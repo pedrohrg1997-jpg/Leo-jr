@@ -36,13 +36,21 @@ async function rodar(b, nome, opt) {
   // Outros serviços: + Adicionar
   await p.click('#outros summary'); await p.locator('#lista-busca [data-add]').nth(3).click();
   assert.equal(await p.locator('#itens .item').count(), 4);
-  // Stepper e digitação
-  const q0 = Number(await p.inputValue('[data-q="0"]'));
-  await p.click('[data-mais="0"]'); assert.equal(Number(await p.inputValue('[data-q="0"]')), q0 + 1);
-  await p.click('[data-menos="0"]'); assert.equal(Number(await p.inputValue('[data-q="0"]')), q0);
-  await p.fill('[data-q="0"]', '8'); await p.waitForTimeout(400);
-  assert.ok(await p.evaluate(() => document.activeElement?.dataset.q === '0'), 'campo continua em foco ao digitar');
-  await p.locator('[data-q="0"]').blur();
+  // Stepper e digitação (os botões usam o código do item)
+  const c0 = await p.locator('#itens .item').first().getAttribute('data-c'), Q = `[data-q="${c0}"]`;
+  const q0 = Number(await p.inputValue(Q));
+  await p.click(`[data-mais="${c0}"]`); assert.equal(Number(await p.inputValue(Q)), q0 + 1);
+  await p.click(`[data-menos="${c0}"]`); assert.equal(Number(await p.inputValue(Q)), q0);
+  await p.locator('#itens .item details').first().locator('summary').click();
+  await p.fill(Q, '8'); await p.waitForTimeout(400);
+  assert.ok(await p.evaluate((c) => document.activeElement?.dataset.q === c, c0), 'campo continua em foco ao digitar');
+  assert.match(await p.locator('#itens .item').first().locator('details th').nth(2).textContent(), /p\/ 8 /, 'composição acompanha a quantidade');
+  // Impressão em dia sem sair do campo
+  assert.match(await p.locator('#tabela-impressao tr').nth(1).locator('td').nth(3).textContent(), /^8$/);
+  // Primeiro toque no + logo depois de digitar não se perde; composição aberta continua aberta
+  await p.click(`[data-mais="${c0}"]`); assert.equal(Number(await p.inputValue(Q)), 9);
+  assert.ok(await p.locator('#itens .item').first().locator('details').evaluate((d) => d.open), 'composição continua aberta');
+  await p.fill(Q, '8'); await p.locator(Q).blur();
   // BDI e totais batem
   await p.fill('#bdi', '20'); await p.waitForTimeout(400);
   if (nome !== 'pc') assert.ok(await p.isHidden('#barra'), 'barra some com o teclado aberto');
@@ -73,18 +81,27 @@ async function rodar(b, nome, opt) {
   assert.notEqual(brl(await p.locator('#totais dd.total').textContent()), tot);
   await p.reload(); await p.waitForSelector('#fonte:not(:empty)');
   assert.ok(await p.isChecked('input[name=tabela][value=com]'), 'tabela lembrada');
-  // Tirar com desfazer; limpar com desfazer
-  await p.click('[data-rm="0"]'); assert.equal(await p.locator('#itens .item').count(), 3);
+  // Tirar com desfazer (toque duplo tira só um); limpar com desfazer
+  await p.locator('#itens [data-rm]').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  if (pasta) await p.screenshot({ path: `${pasta}/${nome}-antes-lixeira.png` });
+  await p.locator('#itens [data-rm]').first().dblclick(); assert.equal(await p.locator('#itens .item').count(), 3, 'toque duplo tira só um');
   await p.click('#desfazer'); assert.equal(await p.locator('#itens .item').count(), 4);
   await p.click('#limpar'); assert.equal(await p.locator('#itens .item').count(), 0);
   assert.ok(await p.isHidden('#barra'));
   await p.click('#desfazer'); assert.equal(await p.locator('#itens .item').count(), 4);
+  // Troca de tabela com busca aberta não pula a página
+  await p.evaluate(() => scrollTo(0, 0)); await p.check('input[name=tabela][value=sem]'); await p.waitForTimeout(500);
+  assert.ok(await p.evaluate(() => scrollY) < 50, 'troca de tabela não rola a página');
   // Busca sem pacote (demolir) abre a lista
   await p.fill('#texto', 'demolir parede 2 m3'); await p.press('#texto', 'Enter');
   assert.ok(await p.isHidden('#adicionar') && await p.evaluate(() => document.querySelector('#outros').open));
   // Nada passa da largura da tela
   const larg = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   assert.ok(larg[0] <= larg[1], `sem rolagem lateral (${larg})`);
+  // Dado salvo corrompido não trava a tela
+  await p.evaluate(() => localStorage.setItem('orcamento-goinfra-v1', '{quebrado')); await p.reload(); await p.waitForSelector('#fonte:not(:empty)');
+  await p.evaluate(() => localStorage.setItem('orcamento-goinfra-v1', JSON.stringify({ itens: [{ c: '100111', q: '<b>' }, { c: '100111', q: 3 }], bdi: 'x' })));
+  await p.reload(); await p.waitForSelector('#fonte:not(:empty)'); assert.equal(await p.locator('#itens .item').count(), 1);
   assert.deepEqual(erros, []);
   console.log(`ok ${nome}`);
   await c.close();
