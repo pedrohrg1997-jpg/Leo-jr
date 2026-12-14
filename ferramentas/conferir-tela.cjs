@@ -12,25 +12,31 @@ async function planoBanheiro(p, nome, foto) {
   assert.ok(await p.isHidden('#modo-pacote'));
   assert.deepEqual((await p.locator('.item-plano > h3').allTextContents()).map((s) => s.replace(/Sugestão|\d/g, '').trim()),
     ['Piso', 'Parede (revestimento)', 'Vaso sanitário', 'Lavatório', 'Complementares']);
-  assert.equal(await p.locator('#plano .sub').count(), 23);
+  assert.equal(await p.locator('#plano .sub').count(), 27);
   assert.match(await p.textContent('#med-res'), /Piso 6 m² · Paredes 26,92 m²/);
   assert.match(await p.textContent('#adicionar'), /Adicionar 15 subitens aprovados/);
   const sub = (nome) => p.locator('#plano .sub', { has: p.locator('.sub-nome', { hasText: new RegExp(`^${nome}$`) }) });
   // Opção começa negada; aprovar entra na conta; negar um necessário tira
-  assert.equal(await sub('Impermeabilizar o piso').locator('[data-nao]').getAttribute('aria-pressed'), 'true');
-  await sub('Impermeabilizar o piso').locator('[data-sim]').click();
+  assert.equal(await sub('Impermeabilizar o piso \\(subindo 30 cm na parede\\)').locator('[data-nao]').getAttribute('aria-pressed'), 'true');
+  await sub('Impermeabilizar o piso \\(subindo 30 cm na parede\\)').locator('[data-sim]').click();
   await sub('Retirar os metais antigos').locator('[data-nao]').click();
   assert.match(await p.textContent('#adicionar'), /Adicionar 15 subitens/);
   // Vaso convencional: aparecem anel, fixação, válvula e tubo
   await sub('Vaso sanitário novo').locator('select').selectOption('080502');
-  assert.equal(await p.locator('#plano .sub').count(), 27);
+  assert.equal(await p.locator('#plano .sub').count(), 31);
   await sub('Vaso sanitário novo').locator('select').selectOption('080504');
-  assert.equal(await p.locator('#plano .sub').count(), 23);
+  assert.equal(await p.locator('#plano .sub').count(), 27);
   // Altura do revestimento muda a área da parede e mantém as decisões
   await p.fill('[data-med="altura"]', '2.2'); await p.locator('[data-med="altura"]').blur();
   assert.match(await p.textContent('#med-res'), /Paredes 22,52 m²/);
   assert.equal(await sub('Revestimento cerâmico novo').locator('[data-sq]').inputValue(), '22.52');
-  assert.equal(await sub('Impermeabilizar o piso').locator('[data-sim]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await sub('Impermeabilizar o piso \\(subindo 30 cm na parede\\)').locator('[data-sim]').getAttribute('aria-pressed'), 'true');
+  // Tab passa de uma medida para a outra (o foco não fica preso) e o toque logo depois de digitar não se perde
+  await p.fill('[data-med="comprimento"]', '4'); await p.press('[data-med="comprimento"]', 'Tab');
+  assert.equal(await p.evaluate(() => document.activeElement?.dataset.med), 'largura');
+  await p.fill('[data-med="vaos"]', '1.68'); await sub('Pintura do teto').locator('[data-sim]').click();
+  assert.equal(await sub('Pintura do teto').locator('[data-sim]').getAttribute('aria-pressed'), 'true');
+  await sub('Pintura do teto').locator('[data-nao]').click();
   // Composição (subitens oficiais) abre
   await sub('Piso cerâmico novo').locator('summary').click();
   assert.ok(await sub('Piso cerâmico novo').locator('table tr').count() > 3);
@@ -41,7 +47,7 @@ async function planoBanheiro(p, nome, foto) {
     ['Piso', 'Parede (revestimento)', 'Vaso sanitário', 'Lavatório', 'Complementares'].filter((g) => g !== 'Complementares'));
   assert.equal(await p.locator('#itens .item-num').first().textContent(), '1.1');
   const csv = await (await Promise.all([p.waitForEvent('download'), p.click('#csv')]))[0].path().then((f) => require('fs').readFileSync(f, 'utf8'));
-  assert.match(csv, /"1\.1";"Piso";"020112"/);
+  assert.match(csv, /"1";"1";"Piso";"020112"/);
   await p.click('#copiar'); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /2\. PAREDE \(REVESTIMENTO\)\n2\.1 020115/);
   await foto('0-orcamento-banheiro');
   await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForSelector('#fonte:not(:empty)');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { planejar, lerMedidas, valeAgora, FRENTES } from '../publico/plano.js';
+import { planejar, lerMedidas, valeAgora, recalcular, FRENTES } from '../publico/plano.js';
 
 const dados = JSON.parse(readFileSync(new URL('../publico/dados/goinfra.json', import.meta.url)));
 const S = dados.tabelas.sem.servicos;
@@ -28,14 +28,20 @@ test('banheiro 1,5 x 4: itens, subitens e quantidades', () => {
   assert.deepEqual(p.itens.map((i) => i.nome), ['Piso', 'Parede (revestimento)', 'Vaso sanitário', 'Lavatório', 'Complementares']);
   assert.equal(p.areaPiso, 6);
   assert.equal(p.areaParede, 26.92); // 11 m × 2,60 − 1,68 da porta
-  assert.deepEqual(cods(p, 'Piso'), ['020112', '121001', '220311', '220920']);
-  assert.deepEqual(cods(p, 'Parede'), ['020115', '200101', '200201', '201302']);
+  assert.deepEqual(cods(p, 'Piso'), ['020112', '120208', '220311', '220920']);
+  assert.deepEqual(cods(p, 'Parede'), ['020115', '020117', '200101', '200201', '201302']);
   assert.deepEqual(cods(p, 'Vaso'), ['020137', '080504', '080526', '080532']);
   assert.deepEqual(cods(p, 'Lavatório'), ['020138', '020140', '080541', '080550', '080570', '080580', '080563', '080555']);
   const tudo = p.itens.flatMap((i) => i.subitens);
   assert.ok(tudo.filter((s) => s.origem === 'opcao').every((s) => !s.aprovado), 'opções começam negadas');
   assert.ok(tudo.filter((s) => s.origem !== 'opcao').every((s) => s.aprovado), 'pedido e necessário começam aprovados');
   assert.equal(tudo.find((s) => s.nome === 'Retirar os metais antigos').q, 3);
+  assert.deepEqual(cods(p, 'Complementares'), ['081691', '081779', '082053', '030104', '261302', '270501']);
+  assert.equal(tudo.find((s) => s.nome.startsWith('Impermeabilizar')).q, 9.06); // 6 m² + (11 − 0,80) × 0,30
+  // Entulho: só retiradas aprovadas; negar a retirada do piso reduz o volume
+  const ent = () => tudo.find((s) => s.qtd === 'entulho').q, antes = ent();
+  tudo.find((s) => s.nome.startsWith('Retirar o piso')).aprovado = false; recalcular(p);
+  assert.ok(ent() < antes, `${ent()} < ${antes}`);
   assert.deepEqual(p.naoReconhecido, []);
 });
 
@@ -43,6 +49,24 @@ test('vaso convencional traz os complementos que não vêm na composição', () 
   const p = planejar(S, BANHEIRO), vaso = p.itens.find((i) => i.nome.startsWith('Vaso'));
   vaso.subitens.find((s) => s.nome === 'Vaso sanitário novo').escolhido = S.find((s) => s.c === '080502');
   assert.deepEqual(cods(p, 'Vaso'), ['020137', '080502', '080526', '080510', '080520', '080515', '080514', '080532']);
+});
+
+test('textos difíceis: medida de peça, metros, plural, número da medida, pintura, cozinha', () => {
+  const m = (x) => { const r = lerMedidas(x); return r && [r.comprimento, r.largura, r.altura]; };
+  assert.deepEqual(m('piso 30x30 no banheiro de 2 por 3'), [3, 2, null]);
+  assert.deepEqual(m('porcelanato 60x60 cozinha 2 por 3'), [3, 2, null]);
+  assert.deepEqual(m('banheiro 1,5 metros por 4 metros'), [4, 1.5, null]);
+  assert.deepEqual(m('banheiro 1.5x4x2.2'), [4, 1.5, 2.2]);
+  assert.deepEqual(m('banheiro 2 x 3 ate 2 banheiros'), [3, 2, null]);
+  assert.deepEqual(m('azulejo 30 x 40 cm'), null);
+  const un = (x, item) => planejar(S, x).itens.find((i) => i.nome.startsWith(item)).subitens.find((s) => s.qtd === 'un').un;
+  assert.equal(un('banheiro de 1,5 por 4 trocar vaso e lavatorio', 'Vaso'), 1);
+  assert.equal(un('trocar 2 vasos sanitarios e lavatorio do banheiro 2 por 3', 'Vaso'), 2);
+  const nomes = (x) => planejar(S, x)?.itens.map((i) => i.id);
+  assert.deepEqual(nomes('trocar piso e parede do banheiro de 2 por 3'), ['piso', 'parede', 'geral']);
+  assert.deepEqual(nomes('trocar piso porcelanato e pintar parede da sala 3 por 4'), ['piso', 'geral']);
+  assert.equal(planejar(S, 'trocar vaso e cuba da cozinha'), null);
+  assert.ok(planejar(S, 'trocar piso porcelanato e pintar parede da sala 3 por 4').naoReconhecido.includes('pintar'));
 });
 
 test('medidas ajustadas e textos de um serviço só', () => {

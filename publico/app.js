@@ -1,5 +1,5 @@
 import { sugerir, totais, insumos, arred } from './motor.js';
-import { planejar, valeAgora } from './plano.js';
+import { planejar, valeAgora, recalcular } from './plano.js';
 
 const $ = (s) => document.querySelector(s);
 const brl = (v) => (v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -161,17 +161,32 @@ function aprovadosDoPlano() {
   for (const it of plano.itens) for (const s of subsVisiveis(it)) if (s.aprovado && s.q > 0) out.push({ g: it.nome, c: s.escolhido.c, q: s.q });
   return out;
 }
-// Medidas mudaram: recalcula o plano, mas mantém as decisões, trocas e quantidades que a pessoa mexeu.
+// Recalcula o plano (medidas ou tabela mudaram) com o MESMO texto da busca, mantendo as decisões, as trocas de serviço
+// e as quantidades que a pessoa digitou. Os subitens são casados pelo item e pelo nome, não pela posição.
 function replanejar() {
   const velho = plano, m = {};
   document.querySelectorAll('#plano [data-med]').forEach((el) => { const v = Number(el.value); m[el.dataset.med] = el.value === '' || !Number.isFinite(v) ? null : Math.max(0, v); });
-  plano = planejar(tab().servicos, $('#texto').value, m);
-  if (!plano) { plano = velho; return; }
-  plano.itens.forEach((it, i) => it.subitens.forEach((s, j) => {
-    const v = velho.itens[i]?.subitens[j]; if (!v || v.nome !== s.nome) return;
+  const novo = planejar(tab().servicos, velho.texto, m);
+  if (!novo) return false;
+  const antes = new Map(velho.itens.flatMap((it) => it.subitens.map((s) => [`${it.id}|${s.nome}|${s.soNovo ? 1 : 0}`, s])));
+  for (const it of novo.itens) for (const s of it.subitens) {
+    const v = antes.get(`${it.id}|${s.nome}|${s.soNovo ? 1 : 0}`); if (!v) continue;
     s.aprovado = v.aprovado; s.escolhido = s.opcoes.find((o) => o.c === v.escolhido.c) || s.escolhido;
     if (v.mexido) { s.q = v.q; s.mexido = true; }
+  }
+  plano = recalcular(novo);
+  return true;
+}
+// Atualiza as quantidades e valores do plano no lugar (sem recriar a tela: o foco e o próximo toque não se perdem).
+function atualizarQtdsPlano() {
+  $('#med-res').innerHTML = `Piso <strong>${nfmt(plano.areaPiso)} m²</strong> · Paredes <strong>${nfmt(plano.areaParede)} m²</strong> <span class="dica">(perímetro ${nfmt(plano.perimetro)} m × altura − portas e janelas)</span>`;
+  plano.itens.forEach((it, ii) => it.subitens.forEach((s, si) => {
+    const id = `${ii}-${si}`, inp = $(`[data-sq="${id}"]`); if (!inp) return;
+    if (document.activeElement !== inp) inp.value = arred(s.q);
+    $(`[data-sv="${id}"]`).textContent = brl(s.escolhido.t * s.q);
+    $(`[data-sc="${id}"]`).innerHTML = composicaoHtml(s.escolhido, s.q);
   }));
+  rotuloAdicionar();
 }
 
 function rotuloAdicionar() {
@@ -190,10 +205,11 @@ function rotuloAdicionar() {
   $('#plano-resumo').textContent = '';
 }
 
+let somados = 0; // quantos já estavam no orçamento e tiveram a quantidade somada
 function adicionar(c, q, g) {
   if (!(q > 0)) { avisar('Digite a quantidade primeiro.'); $('#qtd').focus(); return false; }
   const ex = estado.itens.find((i) => i.c === c && (i.g || '') === (g || ''));
-  if (ex) ex.q = arred(ex.q + q); else estado.itens.push(g ? { c, q: arred(q), g } : { c, q: arred(q) });
+  if (ex) { ex.q = arred(ex.q + q); somados++; } else estado.itens.push(g ? { c, q: arred(q), g } : { c, q: arred(q) });
   return true;
 }
 
@@ -271,8 +287,8 @@ function textoOrcamento() {
 }
 function csv() {
   const its = itensAtuais(), q = (v) => `"${String(v).replace(/"/g, '""')}"`, n = (v) => String(arred(v)).replace('.', ',');
-  const l = [['Item', 'Grupo', 'Código', 'Serviço', 'Unidade', 'Quantidade', 'Preço material', 'Preço mão de obra', 'Preço unitário', 'Subtotal'].map(q).join(';')];
-  for (const g of grupos(its)) for (const it of g.lista) l.push([it.num, g.nome, it.s.c, it.s.d, it.s.u, n(it.q), n(it.s.mat), n(it.s.mo), n(it.s.t), n(it.s.t * it.q)].map(q).join(';'));
+  const l = [['Item', 'Subitem', 'Grupo', 'Código', 'Serviço', 'Unidade', 'Quantidade', 'Preço material', 'Preço mão de obra', 'Preço unitário', 'Subtotal'].map(q).join(';')];
+  for (const g of grupos(its)) for (const it of g.lista) l.push([g.n, it.num.split('.')[1], g.nome, it.s.c, it.s.d, it.s.u, n(it.q), n(it.s.mat), n(it.s.mo), n(it.s.t), n(it.s.t * it.q)].map(q).join(';'));
   const t = totais(its, estado.bdi);
   l.push('', [q('BDI %'), n(estado.bdi)].join(';'), [q('Total'), n(t.total)].join(';'), q(`Fonte: GOINFRA ${tab().titulo}`));
   const a = document.createElement('a');
@@ -307,7 +323,9 @@ function prepararMic() {
 
 function ligar() {
   document.querySelectorAll('input[name=tabela]').forEach((r) => (r.checked = r.value === estado.tabela));
-  $('#tabela').addEventListener('change', (e) => { estado.tabela = e.target.value; salvar(); mostrarFonte(); desenharOrcamento(); if (sugestao) buscarAgora(false); avisar('Preços trocados para: ' + tab().titulo.split(' - ').slice(-2).join(' - ')); });
+  $('#tabela').addEventListener('change', (e) => { estado.tabela = e.target.value; salvar(); mostrarFonte(); desenharOrcamento();
+    if (plano && !$('#plano').hidden) { sugestao = sugerir(tab().servicos, plano.texto); replanejar(); desenharPlano(); desenharBusca(); } else if (sugestao) buscarAgora(false);
+    avisar('Preços trocados para: ' + tab().titulo.split(' - ').slice(-2).join(' - ')); });
   $('#buscar').addEventListener('click', () => buscarAgora());
   $('#texto').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); buscarAgora(); } });
   document.querySelectorAll('.ex').forEach((b) => b.addEventListener('click', () => { $('#texto').value = b.dataset.texto || b.textContent; buscarAgora(); }));
@@ -325,23 +343,21 @@ function ligar() {
     s.aprovado = b.dataset.sim !== undefined;
     const el = b.closest('.sub'); el.classList.toggle('sim', s.aprovado); el.classList.toggle('nao', !s.aprovado);
     el.querySelector('[data-sim]').setAttribute('aria-pressed', String(s.aprovado)); el.querySelector('[data-nao]').setAttribute('aria-pressed', String(!s.aprovado));
-    rotuloAdicionar();
+    recalcular(plano); atualizarQtdsPlano();
   });
   $('#plano').addEventListener('change', (e) => {
     const sel = e.target.closest('[data-troca]');
-    if (sel) { const s = subPorId(sel.dataset.troca); s.escolhido = s.opcoes.find((o) => o.c === sel.value) || s.escolhido; desenharPlano(); $(`[data-troca="${sel.dataset.troca}"]`)?.focus(); return; }
-    if (e.target.dataset.med !== undefined) { const f = e.target.dataset.med; replanejar(); desenharPlano(); $(`[data-med="${f}"]`)?.focus(); }
+    if (sel) { const s = subPorId(sel.dataset.troca); s.escolhido = s.opcoes.find((o) => o.c === sel.value) || s.escolhido; recalcular(plano); desenharPlano(); $(`[data-troca="${sel.dataset.troca}"]`)?.focus(); return; }
+    if (e.target.dataset.med !== undefined) { if (replanejar()) atualizarQtdsPlano(); }
   });
   $('#plano').addEventListener('input', (e) => {
     const id = e.target.dataset.sq; if (id === undefined) return;
     const s = subPorId(id); if (!s) return;
     s.q = Math.max(0, Number(e.target.value) || 0); s.mexido = true;
-    $(`[data-sv="${id}"]`).textContent = brl(s.escolhido.t * s.q);
-    $(`[data-sc="${id}"]`).innerHTML = composicaoHtml(s.escolhido, s.q);
-    rotuloAdicionar();
+    recalcular(plano); atualizarQtdsPlano();
   });
   $('#adicionar').addEventListener('click', () => {
-    let n = 0;
+    let n = 0; somados = 0;
     if (plano && !$('#plano').hidden) {
       for (const a of aprovadosDoPlano()) if (adicionar(a.c, a.q, a.g)) n++;
     } else {
@@ -351,7 +367,7 @@ function ligar() {
         if (adicionar(et.escolhido.c, q * et.fator)) n++;
       });
     }
-    if (n) { salvar(); desenharOrcamento(); avisar(`${n} ${n === 1 ? 'subitem adicionado' : 'subitens adicionados'} ao orçamento.`); rolar($('#passo3')); }
+    if (n) { salvar(); desenharOrcamento(); avisar(`${n} ${n === 1 ? 'subitem adicionado' : 'subitens adicionados'} ao orçamento.${somados ? ` ${somados} já ${somados === 1 ? 'estava' : 'estavam'} lá: quantidade somada.` : ''}`); rolar($('#passo3')); }
   });
   $('#lista-busca').addEventListener('click', (e) => {
     const b = e.target.closest('[data-add]'); if (!b) return;

@@ -12,6 +12,14 @@ Na obra, você descreve o serviço por texto ou pela voz (ex.: "construir uma pa
 - **Planilha GOINFRA** (dado oficial, sem alteração): código, descrição, unidade, preço de material, de mão de obra e total, e a composição de cada serviço.
 - **Sugestão do sistema** (sempre confira): quais serviços combinam com o seu texto, a quantidade lida do texto e o fator de cada etapa (por exemplo, chapisco e reboco nos 2 lados da parede).
 
+## Plano de reforma (v0.3)
+Quando o texto pede mais de um serviço (ou uma troca com as medidas do ambiente), o sistema monta um **plano** em vez de um pacote só. Exemplo: "Banheiro de 1.5 por 4 quero trocar o revestimento de piso e parede, vaso e lavatório e seus complementares".
+- **Medidas** lidas do texto (comprimento × largura; altura e desconto de portas editáveis): piso = C × L; paredes = perímetro × altura − portas e janelas.
+- **Itens** (Piso, Parede, Vaso, Lavatório, Complementares) e **subitens** (serviços da planilha GOINFRA, com a composição oficial de cada um).
+- Cada subitem tem origem: **Pedido** (está no texto), **Necessário** (vai junto para executar, por exemplo a retirada do antigo ou o sifão do lavatório, que não vem na composição) e **Opção** (o sistema acha que pode entrar: começa negada, a pessoa aprova ou nega).
+- O orçamento sai agrupado e numerado (1, 1.1, 1.2…), também no texto copiado, no CSV e na impressão.
+- As regras ficam em `publico/plano.js` (lista `FRENTES`): para acrescentar um serviço ao plano, acrescente um subitem com os códigos da planilha.
+
 ## Dados
 `publico/dados/goinfra.json` vem das planilhas oficiais baixadas do site da GOINFRA (cdn.goinfra.go.gov.br, "Obras Civis"):
 - T348: agosto/2026, com desoneração (data base 01/08/2026);
