@@ -11,7 +11,15 @@ const estado = Object.assign({ tabela: 'sem', bdi: 0, itens: [] }, JSON.parse(lo
 const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(estado));
 const tab = () => dados.tabelas[estado.tabela];
 const porCodigo = () => new Map(tab().servicos.map((s) => [s.c, s]));
-const avisar = (t) => { const a = $('#aviso'); a.textContent = t; a.hidden = false; clearTimeout(avisar.t); avisar.t = setTimeout(() => (a.hidden = true), 2600); };
+const VERSAO = '0.2.0';
+const ICO_LIXO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17"/><path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6"/><path d="M5.5 6l1 13.5A1.5 1.5 0 0 0 8 21h8a1.5 1.5 0 0 0 1.5-1.5L18.5 6"/><path d="M10 10.5v6"/><path d="M14 10.5v6"/></svg>';
+// Aviso curto no rodapé da tela; com "desfazer", mostra o botão e chama a função se a pessoa tocar.
+const avisar = (t, desfazer = null) => {
+  const a = $('#aviso'), b = $('#desfazer');
+  $('#aviso-txt').textContent = t; a.hidden = false;
+  b.hidden = !desfazer; b.onclick = desfazer ? () => { desfazer(); a.hidden = true; } : null;
+  clearTimeout(avisar.t); avisar.t = setTimeout(() => (a.hidden = true), desfazer ? 5000 : 2600);
+};
 
 // Itens guardam só código + quantidade; preço e composição sempre vêm da tabela escolhida.
 function itensAtuais() {
@@ -20,8 +28,9 @@ function itensAtuais() {
 }
 
 function servicoHtml(s) {
-  return `<div class="servico"><span class="tag dado">Planilha GOINFRA</span> <span class="cod">${esc(s.c)}</span> ${esc(s.d)}<br>` +
-    `<span class="dica">${esc(s.g)} · unidade ${esc(s.u)} ·</span> <span class="preco">${brl(s.t)}/${esc(s.u)}</span></div>`;
+  return `<div class="servico"><span class="linha1"><span class="tag dado">Planilha GOINFRA</span><span class="cod">${esc(s.c)}</span></span>` +
+    `<span class="desc">${esc(s.d)}</span>` +
+    `<span class="meta">${esc(s.g)} · unidade ${esc(s.u)} · <span class="preco">${brl(s.t)}/${esc(s.u)}</span></span></div>`;
 }
 
 function mostrarSugestao() {
@@ -33,7 +42,7 @@ function mostrarSugestao() {
     <div class="pacote"><h3>${esc(p.nome)} <span class="tag sug">Sugestão</span></h3>
     ${p.etapas.map((e, ei) => `
       <div class="etapa">
-        <input type="checkbox" checked data-p="${pi}" data-e="${ei}" aria-label="Usar ${esc(e.nome)}">
+        <label class="marcar"><input type="checkbox" checked data-p="${pi}" data-e="${ei}" aria-label="Usar ${esc(e.nome)}"></label>
         <div><div class="nome">${esc(e.nome)} ${e.fator !== 1 ? `<span class="fator">quantidade × ${e.fator}</span>` : ''}</div>
           <div class="escolhido">${servicoHtml(e.escolhido)}</div>
           ${e.opcoes.length > 1 ? `<select data-p="${pi}" data-e="${ei}" aria-label="Trocar opção">${e.opcoes.map((o) =>
@@ -41,11 +50,18 @@ function mostrarSugestao() {
         </div>
       </div>`).join('')}
     </div>`).join('') || '<p class="dica">Nenhum pacote pronto para esse serviço. Escolha na lista abaixo.</p>';
-  $('#lista-busca').innerHTML = sugestao.busca.map((s) => `<li><div>${servicoHtml(s)}</div><button type="button" data-add="${esc(s.c)}">+ Adicionar</button></li>`).join('')
+  $('#lista-busca').innerHTML = sugestao.busca.map((s) => `<li><div>${servicoHtml(s)}</div><button type="button" class="btn2" data-add="${esc(s.c)}" aria-label="Adicionar ${esc(s.c)}">+ Adicionar</button></li>`).join('')
     || '<li class="dica">Nada encontrado. Tente outras palavras (ex.: alvenaria, reboco, piso, pintura).</li>';
   $('#outros').open = !sugestao.pacotes.length;
   $('#adicionar').hidden = !sugestao.pacotes.length;
+  rotuloAdicionar();
   p2.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function rotuloAdicionar() {
+  const n = document.querySelectorAll('#pacotes input[type=checkbox]:checked').length;
+  $('#adicionar').textContent = n ? `Adicionar ${n} ${n === 1 ? 'serviço' : 'serviços'} ao orçamento` : 'Marque ao menos um serviço';
+  $('#adicionar').disabled = !n;
 }
 
 function adicionar(c, q) {
@@ -58,25 +74,49 @@ function adicionar(c, q) {
 function desenharOrcamento() {
   const its = itensAtuais();
   $('#vazio').hidden = its.length > 0;
+  $('#contagem').textContent = its.length ? `· ${its.length} ${its.length === 1 ? 'item' : 'itens'}` : '';
   $('#itens').innerHTML = its.map((it, i) => `
     <div class="item">
-      <div class="item-topo"><div class="item-desc">${servicoHtml(it.s)}</div><button type="button" data-rm="${i}" aria-label="Tirar">✕</button></div>
-      <div class="item-linha">
-        <label>Quantidade (${esc(it.s.u)}) <input type="number" min="0" step="0.01" inputmode="decimal" value="${it.q}" data-q="${i}"></label>
-        <span>Material ${brl(it.s.mat * it.q)}</span><span>Mão de obra ${brl(it.s.mo * it.q)}</span>
-        <strong>Subtotal ${brl(it.s.t * it.q)}</strong>
+      <div class="item-topo">${servicoHtml(it.s)}<button type="button" class="tirar" data-rm="${i}" aria-label="Tirar ${esc(it.s.c)} do orçamento" title="Tirar do orçamento">${ICO_LIXO}</button></div>
+      <div class="item-ctrl">
+        <div class="passo-qtd" role="group" aria-label="Quantidade em ${esc(it.s.u)}">
+          <button type="button" data-menos="${i}" aria-label="Diminuir 1">−</button>
+          <input type="number" min="0" step="0.01" inputmode="decimal" value="${it.q}" data-q="${i}" aria-label="Quantidade (${esc(it.s.u)})">
+          <span class="un">${esc(it.s.u)}</span>
+          <button type="button" data-mais="${i}" aria-label="Aumentar 1">+</button>
+        </div>
+        <span class="sub-total">${brl(it.s.t * it.q)}</span>
       </div>
+      <div class="item-base">Material ${brl(it.s.mat * it.q)} · Mão de obra ${brl(it.s.mo * it.q)}</div>
       <details><summary>Ver composição oficial (${(it.s.ins || []).length} insumos)</summary>
-        <table><tr><th>Insumo</th><th class="n">Consumo/${esc(it.s.u)}</th><th class="n">Total p/ ${nfmt(it.q)} ${esc(it.s.u)}</th><th class="n">Valor</th></tr>
+        <div class="tab-rolar"><table><tr><th>Insumo</th><th class="n">Consumo/${esc(it.s.u)}</th><th class="n">Total p/ ${nfmt(it.q)} ${esc(it.s.u)}</th><th class="n">Valor</th></tr>
         ${(it.s.ins || []).map((x) => `<tr><td>${x.k === 'MO' ? 'MO · ' : 'MAT · '}${esc(x.c)} ${esc(x.d)}</td><td class="n">${nfmt(x.q, 4)} ${esc(x.u)}</td><td class="n">${nfmt(x.q * it.q, 2)} ${esc(x.u)}</td><td class="n">${brl(x.t * it.q)}</td></tr>`).join('')}
-        </table></details>
+        </table></div></details>
     </div>`).join('');
+  if (!$('#lista-materiais').hidden) desenharMateriais();
+  desenharImpressao(its);
+  desenharTotais(its);
+}
+
+// Totais, BDI e a barra do total (celular). Separado para atualizar sem redesenhar os cartões enquanto a pessoa digita.
+function desenharTotais(its = itensAtuais()) {
   const t = totais(its, estado.bdi);
   $('#totais').innerHTML = `<dt>Material</dt><dd>${brl(t.mat)}</dd><dt>Mão de obra</dt><dd>${brl(t.mo)}</dd>` +
     `<dt>Custo direto</dt><dd>${brl(t.direto)}</dd><dt>BDI (${nfmt(estado.bdi)}%)</dt><dd>${brl(t.bdi)}</dd>` +
     `<dt class="total">Total</dt><dd class="total">${brl(t.total)}</dd>`;
-  $('#bdi').value = estado.bdi;
-  if (!$('#lista-materiais').hidden) desenharMateriais();
+  if (document.activeElement !== $('#bdi')) $('#bdi').value = estado.bdi;
+  // Barra do total no celular: só com itens no orçamento.
+  $('#barra').hidden = !its.length;
+  document.body.classList.toggle('com-barra', its.length > 0);
+  $('#barra-total').textContent = brl(t.total);
+  $('#barra-rot').textContent = `Total · ${its.length} ${its.length === 1 ? 'item' : 'itens'}${estado.bdi ? ` · BDI ${nfmt(estado.bdi)}%` : ''}`;
+}
+
+// Para imprimir/PDF: uma tabela limpa no lugar dos cartões.
+function desenharImpressao(its) {
+  $('#imprimir-info').textContent = `${tab().titulo} · data base ${tab().dataBase} · emitido em ${new Date().toLocaleDateString('pt-BR')} · versão prévia: confira cada item`;
+  $('#tabela-impressao').innerHTML = its.length ? `<tr><th>Código</th><th>Serviço</th><th>Un.</th><th class="n">Qtd.</th><th class="n">Material</th><th class="n">Mão de obra</th><th class="n">Unitário</th><th class="n">Subtotal</th></tr>` +
+    its.map((it) => `<tr><td>${esc(it.s.c)}</td><td>${esc(it.s.d)}</td><td>${esc(it.s.u)}</td><td class="n">${nfmt(it.q)}</td><td class="n">${brl(it.s.mat * it.q)}</td><td class="n">${brl(it.s.mo * it.q)}</td><td class="n">${brl(it.s.t)}</td><td class="n">${brl(it.s.t * it.q)}</td></tr>`).join('') : '';
 }
 
 function desenharMateriais() {
@@ -130,12 +170,13 @@ function prepararMic() {
 }
 
 function ligar() {
-  $('#tabela').value = estado.tabela;
+  document.querySelectorAll('input[name=tabela]').forEach((r) => (r.checked = r.value === estado.tabela));
   $('#tabela').addEventListener('change', (e) => { estado.tabela = e.target.value; salvar(); mostrarFonte(); desenharOrcamento(); if (sugestao) buscarAgora(); avisar('Preços trocados para: ' + tab().titulo.split(' - ').slice(-2).join(' - ')); });
   $('#buscar').addEventListener('click', buscarAgora);
   $('#texto').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); buscarAgora(); } });
   document.querySelectorAll('.ex').forEach((b) => b.addEventListener('click', () => { $('#texto').value = b.textContent; buscarAgora(); }));
   $('#pacotes').addEventListener('change', (e) => {
+    if (e.target.type === 'checkbox') { e.target.closest('.etapa').classList.toggle('desmarcada', !e.target.checked); rotuloAdicionar(); return; }
     const sel = e.target.closest('select'); if (!sel) return;
     const et = sugestao.pacotes[sel.dataset.p].etapas[sel.dataset.e];
     et.escolhido = et.opcoes.find((o) => o.c === sel.value);
@@ -147,33 +188,59 @@ function ligar() {
       const et = sugestao.pacotes[c.dataset.p].etapas[c.dataset.e];
       if (adicionar(et.escolhido.c, q * et.fator)) n++;
     });
-    if (n) { salvar(); desenharOrcamento(); avisar(`${n} serviço(s) no orçamento.`); $('#passo3').scrollIntoView({ behavior: 'smooth' }); }
+    if (n) { salvar(); desenharOrcamento(); avisar(`${n} ${n === 1 ? 'serviço adicionado' : 'serviços adicionados'} ao orçamento.`); $('#passo3').scrollIntoView({ behavior: 'smooth' }); }
   });
   $('#lista-busca').addEventListener('click', (e) => {
     const b = e.target.closest('[data-add]'); if (!b) return;
     if (adicionar(b.dataset.add, Number($('#qtd').value))) { salvar(); desenharOrcamento(); avisar('Adicionado ao orçamento.'); }
   });
+  // Digitando a quantidade: atualiza o cartão e os totais sem trocar o campo (o teclado não fecha); ao sair do campo, redesenha tudo.
   $('#itens').addEventListener('input', (e) => {
     const i = e.target.dataset.q; if (i === undefined) return;
-    const its = itensAtuais(); const alvo = estado.itens.find((x) => x.c === its[i].c);
+    const its = itensAtuais(), it = its[i], alvo = estado.itens.find((x) => x.c === it.c);
     alvo.q = Math.max(0, Number(e.target.value) || 0); salvar();
-    clearTimeout(ligar.t); ligar.t = setTimeout(desenharOrcamento, 400);
+    const card = e.target.closest('.item');
+    card.querySelector('.sub-total').textContent = brl(it.s.t * alvo.q);
+    card.querySelector('.item-base').textContent = `Material ${brl(it.s.mat * alvo.q)} · Mão de obra ${brl(it.s.mo * alvo.q)}`;
+    clearTimeout(ligar.t); ligar.t = setTimeout(() => desenharTotais(), 250);
   });
+  $('#itens').addEventListener('change', (e) => { if (e.target.dataset.q !== undefined) desenharOrcamento(); });
   $('#itens').addEventListener('click', (e) => {
+    const its = itensAtuais();
+    const passo = e.target.closest('[data-menos],[data-mais]');
+    if (passo) {
+      const i = passo.dataset.menos ?? passo.dataset.mais, alvo = estado.itens.find((x) => x.c === its[i].c);
+      alvo.q = arred(Math.max(0, alvo.q + (passo.dataset.mais !== undefined ? 1 : -1))); salvar(); desenharOrcamento();
+      document.querySelector(`[data-${passo.dataset.mais !== undefined ? 'mais' : 'menos'}="${i}"]`)?.focus();
+      return;
+    }
     const b = e.target.closest('[data-rm]'); if (!b) return;
-    const its = itensAtuais(); estado.itens = estado.itens.filter((x) => x.c !== its[b.dataset.rm].c); salvar(); desenharOrcamento();
+    const antes = estado.itens.map((x) => ({ ...x }));
+    estado.itens = estado.itens.filter((x) => x.c !== its[b.dataset.rm].c); salvar(); desenharOrcamento();
+    avisar('Serviço tirado do orçamento.', () => { estado.itens = antes; salvar(); desenharOrcamento(); });
   });
-  $('#bdi').addEventListener('input', (e) => { estado.bdi = Math.min(100, Math.max(0, Number(e.target.value) || 0)); salvar(); clearTimeout(ligar.b); ligar.b = setTimeout(desenharOrcamento, 400); });
-  $('#materiais').addEventListener('click', () => { const l = $('#lista-materiais'); l.hidden = !l.hidden; if (!l.hidden) { desenharMateriais(); l.scrollIntoView({ behavior: 'smooth' }); } });
+  $('#bdi').addEventListener('input', (e) => { estado.bdi = Math.min(100, Math.max(0, Number(e.target.value) || 0)); salvar(); clearTimeout(ligar.b); ligar.b = setTimeout(() => { desenharTotais(); desenharImpressao(itensAtuais()); }, 250); });
+  $('#bdi').addEventListener('change', () => ($('#bdi').value = estado.bdi));
+  $('#materiais').addEventListener('click', (e) => { const l = $('#lista-materiais'); l.hidden = !l.hidden; e.currentTarget.setAttribute('aria-expanded', String(!l.hidden)); if (!l.hidden) { desenharMateriais(); l.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
   $('#copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText(textoOrcamento()); avisar('Orçamento copiado.'); } catch { avisar('Não deu para copiar neste navegador.'); } });
   $('#csv').addEventListener('click', csv);
   $('#imprimir').addEventListener('click', () => window.print());
-  $('#limpar').addEventListener('click', () => { if (estado.itens.length && confirm('Apagar o orçamento deste aparelho?')) { estado.itens = []; salvar(); desenharOrcamento(); } });
+  $('#limpar').addEventListener('click', () => {
+    if (!estado.itens.length) { avisar('O orçamento já está vazio.'); return; }
+    if (!confirm('Apagar o orçamento deste aparelho?')) return;
+    const antes = estado.itens.map((x) => ({ ...x })); estado.itens = []; salvar(); desenharOrcamento();
+    avisar('Orçamento apagado.', () => { estado.itens = antes; salvar(); desenharOrcamento(); });
+  });
+  $('#barra-ver').addEventListener('click', () => $('#passo3').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  // Com o teclado aberto (campo em foco), a barra some para não cobrir o campo.
+  document.addEventListener('focusin', (e) => { if (e.target.matches('input[type=number], textarea')) document.body.classList.add('digitando'); });
+  document.addEventListener('focusout', () => document.body.classList.remove('digitando'));
   prepararMic();
 }
 
 function mostrarFonte() {
   $('#fonte').textContent = `Fonte: ${dados.fonte}. ${tab().titulo}, data base ${tab().dataBase}. ${tab().servicos.length} serviços.`;
+  $('#versao').textContent = `Versão ${VERSAO}.`;
 }
 
 (async () => {

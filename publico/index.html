@@ -6,88 +6,109 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0f3d2e">
 <title>Orçamento de obra · GOINFRA</title>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
 <header class="topo">
-  <div>
-    <h1>Orçamento de obra</h1>
-    <p class="sub">Preços e composições da tabela oficial da GOINFRA (Goiás)</p>
+  <div class="topo-in">
+    <div class="marca">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15a8 8 0 0 1 6-7.75"/><path d="M14 7.25A8 8 0 0 1 20 15"/><path d="M10 15V6a2 2 0 0 1 4 0v9"/><path d="M3.5 15h17a1.5 1.5 0 0 1 0 3h-17a1.5 1.5 0 0 1 0-3Z"/></svg>
+      <div>
+        <h1>Orçamento de obra</h1>
+        <p class="sub">Tabela oficial da GOINFRA (Goiás)</p>
+      </div>
+      <span class="selo">Prévia</span>
+    </div>
+    <div class="segmentado" role="radiogroup" aria-label="Tabela GOINFRA" id="tabela">
+      <label><input type="radio" name="tabela" value="sem"><span>Sem desoneração</span></label>
+      <label><input type="radio" name="tabela" value="com"><span>Com desoneração</span></label>
+    </div>
   </div>
-  <label class="tabela">
-    <span>Tabela</span>
-    <select id="tabela" aria-label="Tabela GOINFRA">
-      <option value="sem">Sem desoneração</option>
-      <option value="com">Com desoneração</option>
-    </select>
-  </label>
 </header>
 
-<main>
-  <p class="previa">Versão prévia. Confira cada item antes de usar o orçamento.</p>
-  <div class="legenda">
-    <span class="tag dado">Planilha GOINFRA</span> código, descrição, unidade, preço e composição, sem mudança
-    <span class="tag sug">Sugestão</span> o que o sistema escolheu ou leu do seu texto: confira
+<main class="grade">
+  <div class="col-principal">
+    <details class="legenda">
+      <summary>Versão prévia: confira cada item antes de usar. <span class="link">O que são as etiquetas?</span></summary>
+      <p><span class="tag dado">Planilha GOINFRA</span> código, descrição, unidade, preço e composição, sem mudança.</p>
+      <p><span class="tag sug">Sugestão</span> o que o sistema escolheu ou leu do seu texto: confira.</p>
+    </details>
+
+    <section class="cartao" id="passo1">
+      <h2><span class="num">1</span> O que vai ser feito?</h2>
+      <div class="entrada">
+        <textarea id="texto" rows="2" placeholder="Ex.: construir uma parede de 5 m2" aria-label="Descreva o serviço e a medida"></textarea>
+        <button id="mic" class="mic" type="button" aria-label="Falar o serviço" title="Falar o serviço"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg></button>
+      </div>
+      <p id="mic-aviso" class="dica" hidden></p>
+      <div class="exemplos" aria-label="Exemplos">
+        <button type="button" class="ex">construir uma parede de 5 m2</button>
+        <button type="button" class="ex">pintar 30 m2 de parede</button>
+        <button type="button" class="ex">piso cerâmico 12 m2</button>
+        <button type="button" class="ex">telhado 40 m2</button>
+        <button type="button" class="ex">azulejo 3 x 2,5</button>
+      </div>
+      <button id="buscar" class="principal" type="button">Buscar na tabela</button>
+    </section>
+
+    <section class="cartao" id="passo2" hidden>
+      <h2><span class="num">2</span> Serviços sugeridos</h2>
+      <div class="qtd-linha">
+        <label for="qtd">Quantidade <span class="tag sug">Sugestão</span></label>
+        <input id="qtd" type="number" min="0" step="0.01" inputmode="decimal">
+        <span id="qtd-lido" class="dica"></span>
+      </div>
+      <div id="pacotes"></div>
+      <details id="outros" class="outros">
+        <summary>Outros serviços encontrados na tabela</summary>
+        <ul id="lista-busca" class="lista"></ul>
+      </details>
+      <button id="adicionar" class="principal" type="button">Adicionar ao orçamento</button>
+    </section>
   </div>
 
-  <section class="cartao" id="passo1">
-    <h2>1. O que vai ser feito?</h2>
-    <div class="entrada">
-      <textarea id="texto" rows="3" placeholder="Ex.: construir uma parede de 5 m2"></textarea>
-      <button id="mic" class="mic" type="button" aria-label="Falar o serviço" title="Falar o serviço"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg></button>
-    </div>
-    <p id="mic-aviso" class="dica" hidden></p>
-    <div class="exemplos">
-      <button type="button" class="ex">construir uma parede de 5 m2</button>
-      <button type="button" class="ex">pintar 30 m2 de parede</button>
-      <button type="button" class="ex">piso cerâmico 12 m2</button>
-      <button type="button" class="ex">telhado 40 m2</button>
-      <button type="button" class="ex">azulejo 3 x 2,5</button>
-    </div>
-    <button id="buscar" class="principal" type="button">Buscar na tabela</button>
-  </section>
-
-  <section class="cartao" id="passo2" hidden>
-    <h2>2. Serviços sugeridos</h2>
-    <div class="qtd-linha">
-      <label>Quantidade <span class="tag sug">Sugestão</span>
-        <input id="qtd" type="number" min="0" step="0.01" inputmode="decimal">
-      </label>
-      <span id="qtd-lido" class="dica"></span>
-    </div>
-    <div id="pacotes"></div>
-    <details id="outros" class="outros">
-      <summary>Outros serviços encontrados na tabela</summary>
-      <ul id="lista-busca" class="lista"></ul>
-    </details>
-    <button id="adicionar" class="principal" type="button">Adicionar ao orçamento</button>
-  </section>
-
-  <section class="cartao" id="passo3">
-    <h2>3. Orçamento</h2>
-    <p id="vazio" class="dica">Nenhum serviço ainda. Descreva o serviço acima.</p>
-    <div id="itens"></div>
-    <div class="bdi">
-      <label>BDI (%) <input id="bdi" type="number" min="0" max="100" step="0.01" value="0" inputmode="decimal"></label>
-      <span class="dica">Os preços da tabela vêm sem BDI. Coloque o seu, se tiver.</span>
-    </div>
-    <dl id="totais" class="totais"></dl>
-    <div class="acoes">
-      <button id="materiais" type="button">Lista de materiais e horas</button>
-      <button id="copiar" type="button">Copiar texto</button>
-      <button id="csv" type="button">Baixar planilha (CSV)</button>
-      <button id="imprimir" type="button">Imprimir / PDF</button>
-      <button id="limpar" type="button" class="perigo">Limpar</button>
-    </div>
-    <div id="lista-materiais" hidden></div>
-  </section>
+  <aside class="col-orcamento">
+    <section class="cartao" id="passo3">
+      <div class="imprimir-topo">
+        <strong>Orçamento de obra · GOINFRA</strong>
+        <span id="imprimir-info"></span>
+      </div>
+      <h2><span class="num">3</span> Orçamento <span id="contagem" class="contagem"></span></h2>
+      <p id="vazio" class="vazio">Nenhum serviço ainda. Descreva o serviço acima ou toque num exemplo.</p>
+      <div id="itens"></div>
+      <table id="tabela-impressao" class="so-impressao"></table>
+      <div class="bdi">
+        <label for="bdi">BDI (%)</label>
+        <input id="bdi" type="number" min="0" max="100" step="0.01" value="0" inputmode="decimal">
+        <span class="dica">Os preços da tabela vêm sem BDI. Coloque o seu, se tiver.</span>
+      </div>
+      <dl id="totais" class="totais"></dl>
+      <div class="acoes" id="acoes">
+        <button id="copiar" type="button" class="primaria"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M9 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4"/></svg>Copiar texto</button>
+        <button id="imprimir" type="button" class="contorno">Imprimir / PDF</button>
+        <button id="materiais" type="button" aria-expanded="false">Materiais e horas</button>
+        <button id="csv" type="button">Baixar planilha (CSV)</button>
+        <button id="limpar" type="button" class="perigo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17"/><path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6"/><path d="M5.5 6l1 13.5A1.5 1.5 0 0 0 8 21h8a1.5 1.5 0 0 0 1.5-1.5L18.5 6"/><path d="M10 10.5v6"/><path d="M14 10.5v6"/></svg>Limpar orçamento</button>
+      </div>
+      <div id="lista-materiais" hidden></div>
+    </section>
+  </aside>
 </main>
 
 <footer class="rodape">
   <p id="fonte"></p>
-  <p>Valores de referência da GOINFRA. O orçamento fica salvo só neste aparelho e nada é enviado ao servidor.</p>
+  <p>Valores de referência da GOINFRA. O orçamento fica salvo só neste aparelho e nada é enviado ao servidor. <span id="versao"></span></p>
 </footer>
-<div id="aviso" class="aviso" role="status" hidden></div>
+
+<div id="barra" class="barra" hidden>
+  <div class="barra-info">
+    <span class="barra-rot" id="barra-rot">Total</span>
+    <strong id="barra-total">R$ 0,00</strong>
+  </div>
+  <button id="barra-ver" type="button" class="principal">Ver orçamento</button>
+</div>
+<div id="aviso" class="aviso" role="status" aria-live="polite" hidden><span id="aviso-txt"></span><button id="desfazer" type="button" hidden>Desfazer</button></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

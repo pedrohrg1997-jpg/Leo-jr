@@ -30,4 +30,4 @@ const servidor = http.createServer(async (req, res) => {
     res.end(req.method === 'HEAD' ? undefined : gz ? c.z : c.b);
   } catch { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Não encontrado'); }
 });
-servidor.listen(PORTA, '0.0.0.0', () => console.log(`leo-jr na porta ${PORTA}`));
+servidor.listen(PORTA, process.env.HOST || '0.0.0.0', () => console.log(`leo-jr na porta ${PORTA}`));
